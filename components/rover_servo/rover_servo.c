@@ -199,7 +199,7 @@ esp_err_t rover_servo_change_id(uint8_t old_id, uint8_t new_id)
 
 esp_err_t rover_servo_set(int left, int right)
 {
-    if (!ready || left < -1000 || left > 1000 || right < -1000 || right > 1000) return ESP_ERR_INVALID_ARG;
+    if (!ready || left < -ROVER_SERVO_MAX_SPEED || left > ROVER_SERVO_MAX_SPEED || right < -ROVER_SERVO_MAX_SPEED || right > ROVER_SERVO_MAX_SPEED) return ESP_ERR_INVALID_ARG;
     if (xSemaphoreTake(mutex, pdMS_TO_TICKS(100)) != pdTRUE) return ESP_ERR_TIMEOUT;
     if (!verified && (left || right)) { xSemaphoreGive(mutex); return ESP_ERR_INVALID_STATE; }
     /* On write failure we cannot know whether a device received the command. */

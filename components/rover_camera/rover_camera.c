@@ -18,7 +18,8 @@ esp_err_t rover_camera_init(void)
         .pin_d0 = 16, .pin_d1 = 18, .pin_d2 = 21, .pin_d3 = 17,
         .pin_d4 = 14, .pin_d5 = 7, .pin_d6 = 6, .pin_d7 = 4,
         .pin_vsync = 1, .pin_href = 2, .pin_pclk = 15,
-        .xclk_freq_hz = 20000000, .ledc_timer = LEDC_TIMER_0,
+        /* GC2145 capture was verified at 10 MHz on DFR1154 with IDF 6.0.3. */
+        .xclk_freq_hz = 10000000, .ledc_timer = LEDC_TIMER_0,
         .ledc_channel = LEDC_CHANNEL_0,
         .pixel_format = PIXFORMAT_RGB565, .frame_size = FRAMESIZE_240X240,
         .fb_count = 1, .fb_location = CAMERA_FB_IN_PSRAM,

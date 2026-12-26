@@ -26,9 +26,9 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 5.5.3
+    version: 6.0.3
 direct_dependencies:
 - espressif/esp32-camera
 manifest_hash: 9fa117cba7e1fc41fea1b9760aecb6c592dc46e7f6b784554aeae995440d540d
 target: esp32s3
-version: 2.0.0
+version: 3.0.0

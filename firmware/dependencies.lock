@@ -1,4 +1,14 @@
 dependencies:
+  espressif/cjson:
+    component_hash: e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.7.19~2
   espressif/esp32-camera:
     component_hash: 0f387314ef24dcb2b2290333c8efeb3377d5916b862efdab7d4609c7b36bb7d3
     dependencies:
@@ -26,9 +36,10 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 5.5.3
+    version: 6.0.3
 direct_dependencies:
+- espressif/cjson
 - espressif/esp32-camera
-manifest_hash: 9fa117cba7e1fc41fea1b9760aecb6c592dc46e7f6b784554aeae995440d540d
+manifest_hash: c609255bc21e53d337920f48998b09494dc4a1754ef9dcf1086840115063761b
 target: esp32s3
-version: 2.0.0
+version: 3.0.0

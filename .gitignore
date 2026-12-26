@@ -2,6 +2,8 @@
 /.espressif/
 /.idf-venv/
 **/build/
+/build-v6/
+/build-firmware-v6/
 **/sdkconfig
 **/sdkconfig.old
 **/managed_components/

@@ -5,6 +5,8 @@
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "rover_audio.h"
 #include "rover_camera.h"
 #include "rover_servo.h"
@@ -28,7 +30,7 @@ static esp_err_t drive_handler(httpd_req_t *r) {
     if (r->content_len <= 0 || r->content_len >= sizeof(buf)) return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid size");
     int n=0; while(n<r->content_len) { int got=httpd_req_recv(r,buf+n,r->content_len-n); if(got<=0) return ESP_FAIL; n+=got; } buf[n]=0;
     cJSON *j=cJSON_Parse(buf), *l=j?cJSON_GetObjectItemCaseSensitive(j,"left"):NULL, *right=j?cJSON_GetObjectItemCaseSensitive(j,"right"):NULL;
-    if (!cJSON_IsNumber(l) || !cJSON_IsNumber(right) || l->valuedouble < -1000 || l->valuedouble > 1000 || right->valuedouble < -1000 || right->valuedouble > 1000) { cJSON_Delete(j); rover_servo_stop(); return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid speeds"); }
+    if (!cJSON_IsNumber(l) || !cJSON_IsNumber(right) || l->valuedouble < -ROVER_SERVO_MAX_SPEED || l->valuedouble > ROVER_SERVO_MAX_SPEED || right->valuedouble < -ROVER_SERVO_MAX_SPEED || right->valuedouble > ROVER_SERVO_MAX_SPEED) { cJSON_Delete(j); rover_servo_stop(); return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid speeds"); }
     int a=l->valueint,b=right->valueint; cJSON_Delete(j);
     if (!servo_ready || rover_servo_set(a,b)!=ESP_OK) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"servo unavailable");
     return httpd_resp_sendstr(r,"ok");
@@ -58,7 +60,15 @@ static httpd_handle_t start_server(int port, int ctrl) { httpd_config_t cfg=HTTP
 static void add(httpd_handle_t s,const char *uri,httpd_method_t method,esp_err_t (*fn)(httpd_req_t*)) { httpd_uri_t u={.uri=uri,.method=method,.handler=fn}; ESP_ERROR_CHECK(httpd_register_uri_handler(s,&u)); }
 void app_main(void) {
     const rover_servo_config_t cfg={.uart_num=1,.tx_pin=43,.rx_pin=44,.baud=1000000,.left_id=2,.right_id=1,.left_direction=-1,.right_direction=1,.timeout_ms=400};
-    esp_err_t e=rover_servo_init(&cfg); if(e==ESP_OK) {e=rover_servo_verify();servo_ready=e==ESP_OK;} ESP_LOGI(TAG,"servo: %s",esp_err_to_name(e));
+    esp_err_t e=rover_servo_init(&cfg);
+    if(e==ESP_OK) {
+        /* Give servos powered on with the controller time to start. */
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        e=rover_servo_stop();
+        if(e==ESP_OK) e=rover_servo_verify();
+        servo_ready=e==ESP_OK;
+    }
+    ESP_LOGI(TAG,"servo: %s",esp_err_to_name(e));
     e=rover_camera_init();camera_ready=e==ESP_OK;ESP_LOGI(TAG,"camera: %s",esp_err_to_name(e));
     e=audio_init();audio_ready=e==ESP_OK;ESP_LOGI(TAG,"audio: %s",esp_err_to_name(e));
     ESP_ERROR_CHECK(rover_wifi_start()); ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT,WIFI_EVENT_AP_STADISCONNECTED,disconnect,NULL));

@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "esp_err.h"
+#include "servo_limits.h"
 
 typedef struct {
     int uart_num, tx_pin, rx_pin, baud;
@@ -18,7 +19,7 @@ esp_err_t rover_servo_verify(void);
 esp_err_t rover_servo_configure_wheel_mode(uint8_t id);
 /* Connect exactly one servo: target must not respond. Persists in EEPROM. */
 esp_err_t rover_servo_change_id(uint8_t old_id, uint8_t new_id);
-/* Set both speeds in encoder steps/second, range -1000..1000. */
+/* Set both speeds in encoder steps/second, range +/- ROVER_SERVO_MAX_SPEED. */
 esp_err_t rover_servo_set(int left, int right);
 esp_err_t rover_servo_stop(void);
 /* Diagnostic read. No ownership or liveness can be inferred from write-only commands. */

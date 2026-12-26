@@ -1,11 +1,14 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>Open DIY Rover</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#111820;color:#edf5f5;margin:0;padding:1rem;text-align:center}h1{font-size:1.25rem}img{background:#222;width:min(100%,640px);aspect-ratio:4/3;object-fit:contain}.controls{display:flex;justify-content:center;gap:5rem;margin:1rem}.slider{display:flex;flex-direction:column;align-items:center;gap:.5rem}input[type=range]{writing-mode:vertical-lr;direction:rtl;height:180px;width:48px;touch-action:none}button{font-size:1rem;padding:.7rem 1rem;margin:.3rem}#status{min-height:1.5em}small{display:block;color:#b7c6ca}
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{font-family:system-ui,sans-serif;background:#111820;color:#edf5f5;text-align:center;overflow:hidden}.dashboard{height:100vh;height:100dvh;display:grid;grid-template-columns:clamp(48px,10vw,80px) minmax(0,1fr) clamp(48px,10vw,80px);gap:clamp(2px,1vw,12px);padding:clamp(4px,1vh,10px)}.slider{min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;font-size:.9rem}.slider input{writing-mode:vertical-lr;direction:rtl;height:min(60%,300px);min-height:0;width:48px;touch-action:none}.center{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;gap:clamp(2px,.6vh,6px)}h1{font-size:clamp(.9rem,3vh,1.25rem);margin:0}#status{font-size:.85rem}.camera-wrap{min-height:0;min-width:0;flex:1;width:100%;display:flex;justify-content:center}img{background:#222;max-width:640px;width:100%;height:100%;object-fit:contain}.buttons{display:flex;justify-content:center;flex-wrap:wrap;gap:4px}button{font-size:clamp(.8rem,2.5vh,1rem);padding:clamp(.3rem,1vh,.7rem) clamp(.4rem,1vw,1rem);margin:0;touch-action:manipulation}small{display:block;color:#b7c6ca;font-size:clamp(.65rem,1.8vh,.8rem);line-height:1.2}
 </style></head><body>
-<h1>Open DIY Rover</h1><div id="status">接続中</div><img id="camera" alt="カメラ映像">
-<div class="controls"><label class="slider">左<input id="left" type="range" min="-1000" max="1000" value="0" step="10"><output id="lv">0</output></label><label class="slider">右<input id="right" type="range" min="-1000" max="1000" value="0" step="10"><output id="rv">0</output></label></div>
-<button id="stop">停止</button><div><button id="listen">音声を聞く</button><button id="talk">押して話す</button></div><small id="audioStatus">スマートフォンのマイク使用には HTTPS または開発用の設定が必要です。</small>
+<main class="dashboard">
+<label class="slider">左<input id="left" type="range" min="-9999" max="9999" value="0" step="1"><output id="lv">0</output></label>
+<section class="center"><h1>Open DIY Rover</h1><div id="status">接続中</div><div class="camera-wrap"><img id="camera" alt="カメラ映像"></div>
+<div class="buttons"><button id="stop">停止</button><button id="listen">音声を聞く</button><button id="talk">押して話す</button></div><small id="audioStatus">スマートフォンのマイク使用には HTTPS または開発用の設定が必要です。</small></section>
+<label class="slider">右<input id="right" type="range" min="-9999" max="9999" value="0" step="1"><output id="rv">0</output></label>
+</main>
 <script>
 const L=document.querySelector('#left'),R=document.querySelector('#right'),status=document.querySelector('#status');let busy=false, active=true;
 function show(){document.querySelector('#lv').value=L.value;document.querySelector('#rv').value=R.value}function zero(el){el.value=0;show()}function stop(){zero(L);zero(R)}

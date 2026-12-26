@@ -19,8 +19,10 @@ static void test_packets(void)
     const uint8_t read_expected[] = {0xff,0xff,1,4,2,33,1,0xd6};
     assert(servo_packet_read(p, 1, 33, 1) == sizeof(read_expected));
     assert(memcmp(p, read_expected, sizeof(read_expected)) == 0);
-    servo_packet_speeds(p, 1, 2000, 2, -2000);
-    assert(p[8] == 0xe8 && p[9] == 3 && p[11] == 0xe8 && p[12] == 0x83);
+    servo_packet_speeds(p, 1, 9999, 2, -9999);
+    assert(p[8] == 0x0f && p[9] == 0x27 && p[11] == 0x0f && p[12] == 0xa7);
+    servo_packet_speeds(p, 1, 10000, 2, -10000);
+    assert(p[8] == 0x0f && p[9] == 0x27 && p[11] == 0x0f && p[12] == 0xa7);
     printf("Packet self-test passed\n");
 }
 

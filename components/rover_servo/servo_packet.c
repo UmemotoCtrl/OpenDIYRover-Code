@@ -1,9 +1,10 @@
 #include "servo_packet.h"
+#include "servo_limits.h"
 
 static uint16_t encode_speed(int speed)
 {
-    if (speed > 1000) speed = 1000;
-    if (speed < -1000) speed = -1000;
+    if (speed > ROVER_SERVO_MAX_SPEED) speed = ROVER_SERVO_MAX_SPEED;
+    if (speed < -ROVER_SERVO_MAX_SPEED) speed = -ROVER_SERVO_MAX_SPEED;
     return speed < 0 ? (uint16_t)(-speed) | 0x8000 : (uint16_t)speed;
 }
 

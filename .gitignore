@@ -7,5 +7,3 @@
 **/sdkconfig
 **/sdkconfig.old
 **/managed_components/
-/esp-idf-v6/
-/.idf-venv-v6/

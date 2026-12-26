@@ -1,4 +1,3 @@
-# Dot-source this file from PowerShell: . .\idf-env.ps1
 $env:IDF_TOOLS_PATH = Join-Path $PSScriptRoot '.espressif'
 $env:IDF_TARGET = 'esp32s3'
 $env:IDF_PYTHON_ENV_PATH = Join-Path $PSScriptRoot '.idf-venv'

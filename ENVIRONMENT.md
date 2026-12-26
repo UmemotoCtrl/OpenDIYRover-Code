@@ -5,10 +5,10 @@
 - OS・シェル：Windows、PowerShell
 - 対象：DFRobot DFR1154（ESP32-S3）
 - シリアルポート：`COM3`（ポートの存在を確認。接続機器の識別は未実施）
-- ESP-IDF：v5.5.3、リポジトリ内の `esp-idf/`。カメラ・音声との互換性は未検証。
+- ESP-IDF：v6.0.3、リポジトリ内の `esp-idf/`。カメラの取得は実機で確認済み。音声との同時動作は未確認。
 - Python：uv で作成した Python 3.11 の `.idf-venv/`。依存関係も uv で導入。
 - ESP-IDF のツール：`.espressif/`。上記のローカル環境は Git 管理対象外。
-- ESP32-S3 向け公式 `hello_world` のビルド、COM3 への書き込みと起動を確認済み。シリアルログに `Hello world!` とカウントダウンが表示され、再起動した。
+- 旧環境の ESP-IDF v5.5.3 で ESP32-S3 向け公式 `hello_world` のビルド、COM3 への書き込みと起動を確認済み。シリアルログに `Hello world!` とカウントダウンが表示され、再起動した。
 - チップは ESP32-S3 revision v0.2、内蔵 PSRAM 8 MB と認識。物理フラッシュは 16 MB と検出されたが、サンプルの設定は 2 MB のため 2 MB として動作する。本番設定では 16 MB を指定して確認する。
 - サンプル起動ログは GPIO43・44 をコンソール UART と表示する。サーボ通信用に使用する際はコンソール設定との競合を解消する。
 
@@ -43,4 +43,4 @@ idf.py -C esp-idf\examples\get-started\hello_world -B "$env:TEMP\rover-idf-hello
 - 基板リビジョン、使用ピン、サーボ ID・方向、電源仕様、実機テスト結果を確認後に追記する。
 - プロジェクトのソース、`CMakeLists.txt`、依存定義、必要な `sdkconfig.defaults` を Git 管理する。
 - `idf.py set-target` は設定を再生成するため、既存プロジェクトでは影響を確認してから実行する。
-- 他の環境へ再構築する際は、ESP-IDF v5.5.3 と ESP32-S3 向けツールを導入し、uv で仮想環境と ESP-IDF の制約ファイルに従った依存関係を用意する。[公式 Windows 手順](https://docs.espressif.com/projects/esp-idf/en/v5.5.3/esp32s3/get-started/windows-setup-update.html) は参考になるが、標準インストールスクリプトは Python パッケージ導入に pip を使用する。
+- 他の環境へ再構築する際は、ESP-IDF v6.0.3 と ESP32-S3 向けツールを導入し、uv で仮想環境と ESP-IDF の制約ファイルに従った依存関係を用意する。[公式 Windows 手順](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/get-started/windows-setup-update.html) は参考になるが、標準インストールスクリプトは Python パッケージ導入に pip を使用する。

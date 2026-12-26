@@ -2,3 +2,6 @@
 /.espressif/
 /.idf-venv/
 **/build/
+**/sdkconfig
+**/sdkconfig.old
+**/managed_components/

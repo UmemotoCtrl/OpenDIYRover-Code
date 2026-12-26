@@ -8,7 +8,7 @@ function element(id) {
     if (!elements.has(id)) elements.set(id, {
         value: '0', textContent: '', handlers: {},
         addEventListener(name, fn) { this.handlers[name] = fn; },
-        setPointerCapture() {},
+        setPointerCapture() {}, setAttribute() {},
     });
     return elements.get(id);
 }
@@ -20,6 +20,7 @@ const document = {
 };
 class AudioContext {
     resume() { return Promise.resolve(); }
+    createGain() { return { gain: { value: 1 }, connect() {} }; }
     createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
     createScriptProcessor() { return { connect() {}, disconnect() {} }; }
 }
@@ -36,9 +37,9 @@ const stream = () => {
 };
 async function run() {
     const talk = element('#talk');
-    const down = () => talk.handlers.pointerdown({ preventDefault() {}, pointerId: 1 });
+    const down = () => talk.onclick();
     down(); await tick();
-    talk.handlers.pointerup();
+    down();
     down(); await tick();
     assert.equal(requests.length, 2);
     const oldStream = stream(), currentStream = stream();
@@ -46,7 +47,7 @@ async function run() {
     requests[0].resolve(oldStream); await tick();
     assert.equal(oldStream.track.stopped, true);
     assert.equal(currentStream.track.stopped, false);
-    talk.handlers.pointerup();
+    down();
     assert.equal(currentStream.track.stopped, true);
     console.log('Overlapping microphone requests are cleaned up correctly.');
 }

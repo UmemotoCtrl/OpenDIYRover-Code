@@ -1,19 +1,24 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cJSON.h"
+#include "driver/gpio.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/stream_buffer.h"
 #include "rover_audio.h"
 #include "rover_camera.h"
 #include "rover_servo.h"
 #include "rover_wifi.h"
 
 static const char *TAG = "rover";
-static bool servo_ready, camera_ready, audio_ready;
+static bool servo_ready, servo_initialized, camera_ready, audio_ready;
+static StreamBufferHandle_t speaker_buffer;
+static bool ir_ready, ir_on;
+static const rover_servo_config_t servo_cfg={.uart_num=1,.tx_pin=43,.rx_pin=44,.baud=1000000,.left_id=2,.right_id=1,.left_direction=-1,.right_direction=1,.timeout_ms=400};
 extern const unsigned char html_start[] asm("_binary_index_html_start");
 extern const unsigned char html_end[] asm("_binary_index_html_end");
 
@@ -35,9 +40,37 @@ static esp_err_t drive_handler(httpd_req_t *r) {
     if (!servo_ready || rover_servo_set(a,b)!=ESP_OK) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"servo unavailable");
     return httpd_resp_sendstr(r,"ok");
 }
+static esp_err_t reconnect_handler(httpd_req_t *r) {
+    servo_ready=false;
+    esp_err_t e=ESP_OK;
+    if (!servo_initialized) {
+        e=rover_servo_init(&servo_cfg);
+        servo_initialized=e==ESP_OK;
+    }
+    if (e==ESP_OK) e=rover_servo_stop();
+    if (e==ESP_OK) e=rover_servo_verify();
+    servo_ready=e==ESP_OK;
+    if (!servo_ready) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"servo reconnect failed");
+    return httpd_resp_sendstr(r,"ok");
+}
 static esp_err_t status_handler(httpd_req_t *r) {
     char s[128]; snprintf(s,sizeof s,"{\"servo\":%s,\"camera\":%s,\"audio\":%s}",servo_ready?"true":"false",camera_ready?"true":"false",audio_ready?"true":"false");
     httpd_resp_set_type(r,"application/json"); return httpd_resp_sendstr(r,s);
+}
+static esp_err_t ir_get(httpd_req_t *r) {
+    if (!ir_ready) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"IR unavailable");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    return httpd_resp_sendstr(r,ir_on?"1":"0");
+}
+static esp_err_t ir_post(httpd_req_t *r) {
+    if (!ir_ready) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"IR unavailable");
+    char value;
+    if (r->content_len!=1 || httpd_req_recv(r,&value,1)!=1 || (value!='0' && value!='1'))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid IR state");
+    bool on=value=='1';
+    if (gpio_set_level(GPIO_NUM_47,on)!=ESP_OK) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"IR control failed");
+    ir_on=on;
+    return httpd_resp_sendstr(r,on?"1":"0");
 }
 static esp_err_t audio_get(httpd_req_t *r) {
     httpd_resp_set_hdr(r,"Access-Control-Allow-Origin","*"); httpd_resp_set_hdr(r,"Cache-Control","no-store");
@@ -46,21 +79,52 @@ static esp_err_t audio_get(httpd_req_t *r) {
     if(e!=ESP_OK || !got) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"audio read failed");
     httpd_resp_set_type(r,"application/octet-stream"); return httpd_resp_send(r,(const char *)data,got);
 }
+/* 16 kHz, 16-bit mono: start after 150 ms, or after 120 ms for a short utterance. */
+static void speaker_task(void *arg) {
+    uint8_t data[4800];
+    for (;;) {
+        size_t n=xStreamBufferReceive(speaker_buffer,data,1600,portMAX_DELAY);
+        TickType_t start=xTaskGetTickCount(), wait=pdMS_TO_TICKS(120);
+        while(n<sizeof data) {
+            TickType_t elapsed=xTaskGetTickCount()-start;
+            if(elapsed>=wait) break;
+            size_t got=xStreamBufferReceive(speaker_buffer,data+n,sizeof data-n,wait-elapsed);
+            if(!got) break;
+            n+=got;
+        }
+        do {
+            size_t offset=0;
+            while(offset<n) {
+                size_t chunk=n-offset>1600?1600:n-offset, written=0;
+                esp_err_t e=audio_write(data+offset,chunk,&written,250);
+                if(e!=ESP_OK || written!=chunk) { ESP_LOGW(TAG,"speaker write failed: %s",esp_err_to_name(e)); break; }
+                offset+=written;
+            }
+            /* On underrun return to prebuffering; short final chunks are already played. */
+            n=xStreamBufferReceive(speaker_buffer,data,1600,pdMS_TO_TICKS(75));
+        } while(n);
+    }
+}
 static esp_err_t audio_post(httpd_req_t *r) {
     httpd_resp_set_hdr(r,"Access-Control-Allow-Origin","*");
     if(!audio_ready) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"audio unavailable");
     if(r->content_len<=0 || r->content_len>3200 || (r->content_len&1)) return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid audio size");
     uint8_t data[3200]; int n=0; while(n<r->content_len){int got=httpd_req_recv(r,(char*)data+n,r->content_len-n);if(got<=0)return ESP_FAIL;n+=got;}
-    size_t written=0; esp_err_t e=audio_write(data,n,&written,250);
-    if(e!=ESP_OK || written!=n) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"audio write failed");
+    /* One HTTP server task is the sole producer. Reject whole packets on overflow. */
+    if(!speaker_buffer || xStreamBufferSpacesAvailable(speaker_buffer)<(size_t)n ||
+       xStreamBufferSend(speaker_buffer,data,n,0)!=(size_t)n)
+        return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"speaker buffer full");
     return httpd_resp_sendstr(r,"ok");
 }
 static void disconnect(void *arg, esp_event_base_t base, int32_t id, void *data) { if(id==WIFI_EVENT_AP_STADISCONNECTED) rover_servo_stop(); }
 static httpd_handle_t start_server(int port, int ctrl) { httpd_config_t cfg=HTTPD_DEFAULT_CONFIG(); cfg.server_port=port; cfg.ctrl_port=ctrl; cfg.stack_size=8192; cfg.max_uri_handlers=10; cfg.max_open_sockets=5; cfg.lru_purge_enable=true; httpd_handle_t s=NULL; if(httpd_start(&s,&cfg)!=ESP_OK) return NULL; return s; }
 static void add(httpd_handle_t s,const char *uri,httpd_method_t method,esp_err_t (*fn)(httpd_req_t*)) { httpd_uri_t u={.uri=uri,.method=method,.handler=fn}; ESP_ERROR_CHECK(httpd_register_uri_handler(s,&u)); }
 void app_main(void) {
-    const rover_servo_config_t cfg={.uart_num=1,.tx_pin=43,.rx_pin=44,.baud=1000000,.left_id=2,.right_id=1,.left_direction=-1,.right_direction=1,.timeout_ms=400};
-    esp_err_t e=rover_servo_init(&cfg);
+    gpio_config_t ir_cfg={.pin_bit_mask=1ULL<<47,.mode=GPIO_MODE_OUTPUT};
+    ir_ready=gpio_config(&ir_cfg)==ESP_OK && gpio_set_level(GPIO_NUM_47,0)==ESP_OK;
+    ESP_LOGI(TAG,"IR: %s",ir_ready?"ready":"unavailable");
+    esp_err_t e=rover_servo_init(&servo_cfg);
+    servo_initialized=e==ESP_OK;
     if(e==ESP_OK) {
         /* Give servos powered on with the controller time to start. */
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -71,12 +135,19 @@ void app_main(void) {
     ESP_LOGI(TAG,"servo: %s",esp_err_to_name(e));
     e=rover_camera_init();camera_ready=e==ESP_OK;ESP_LOGI(TAG,"camera: %s",esp_err_to_name(e));
     e=audio_init();audio_ready=e==ESP_OK;ESP_LOGI(TAG,"audio: %s",esp_err_to_name(e));
+    if(audio_ready) {
+        speaker_buffer=xStreamBufferCreate(16000,1);
+        if(!speaker_buffer || xTaskCreate(speaker_task,"speaker",8192,NULL,5,NULL)!=pdPASS) {
+            if(speaker_buffer) { vStreamBufferDelete(speaker_buffer); speaker_buffer=NULL; }
+            audio_ready=false; ESP_LOGE(TAG,"speaker buffer initialization failed");
+        }
+    }
     ESP_ERROR_CHECK(rover_wifi_start()); ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT,WIFI_EVENT_AP_STADISCONNECTED,disconnect,NULL));
-    httpd_handle_t control=start_server(80,32768), camera=start_server(81,32769), audio=start_server(82,32770);
-    if(!control || !camera || !audio) { ESP_LOGE(TAG,"HTTP startup failed"); rover_servo_stop(); return; }
-    add(control,"/",HTTP_GET,index_handler);add(control,"/api/drive",HTTP_POST,drive_handler);add(control,"/api/stop",HTTP_POST,stop_handler);add(control,"/api/status",HTTP_GET,status_handler);
+    httpd_handle_t control=start_server(80,32768), camera=start_server(81,32769), audio=start_server(82,32770), speaker_server=start_server(83,32771);
+    if(!control || !camera || !audio || !speaker_server) { ESP_LOGE(TAG,"HTTP startup failed"); rover_servo_stop(); return; }
+    add(control,"/",HTTP_GET,index_handler);add(control,"/api/drive",HTTP_POST,drive_handler);add(control,"/api/stop",HTTP_POST,stop_handler);add(control,"/api/status",HTTP_GET,status_handler);add(control,"/api/reconnect",HTTP_POST,reconnect_handler);add(control,"/api/ir",HTTP_GET,ir_get);add(control,"/api/ir",HTTP_POST,ir_post);
     if(camera_ready) ESP_ERROR_CHECK(rover_camera_register(camera));
-    add(audio,"/audio",HTTP_GET,audio_get);add(audio,"/audio",HTTP_POST,audio_post);
+    add(audio,"/audio",HTTP_GET,audio_get);add(speaker_server,"/audio",HTTP_POST,audio_post);
     ESP_LOGI(TAG,"UI: http://192.168.4.1/");
 }
 

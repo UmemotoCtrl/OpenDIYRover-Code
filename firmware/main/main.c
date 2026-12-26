@@ -54,10 +54,10 @@ static esp_err_t audio_post(httpd_req_t *r) {
     return httpd_resp_sendstr(r,"ok");
 }
 static void disconnect(void *arg, esp_event_base_t base, int32_t id, void *data) { if(id==WIFI_EVENT_AP_STADISCONNECTED) rover_servo_stop(); }
-static httpd_handle_t start_server(int port, int ctrl) { httpd_config_t cfg=HTTPD_DEFAULT_CONFIG(); cfg.server_port=port; cfg.ctrl_port=ctrl; cfg.stack_size=8192; cfg.max_uri_handlers=10; httpd_handle_t s=NULL; if(httpd_start(&s,&cfg)!=ESP_OK) return NULL; return s; }
+static httpd_handle_t start_server(int port, int ctrl) { httpd_config_t cfg=HTTPD_DEFAULT_CONFIG(); cfg.server_port=port; cfg.ctrl_port=ctrl; cfg.stack_size=8192; cfg.max_uri_handlers=10; cfg.max_open_sockets=5; cfg.lru_purge_enable=true; httpd_handle_t s=NULL; if(httpd_start(&s,&cfg)!=ESP_OK) return NULL; return s; }
 static void add(httpd_handle_t s,const char *uri,httpd_method_t method,esp_err_t (*fn)(httpd_req_t*)) { httpd_uri_t u={.uri=uri,.method=method,.handler=fn}; ESP_ERROR_CHECK(httpd_register_uri_handler(s,&u)); }
 void app_main(void) {
-    const rover_servo_config_t cfg={.uart_num=1,.tx_pin=43,.rx_pin=44,.baud=1000000,.left_id=2,.right_id=1,.left_direction=1,.right_direction=1,.timeout_ms=400};
+    const rover_servo_config_t cfg={.uart_num=1,.tx_pin=43,.rx_pin=44,.baud=1000000,.left_id=2,.right_id=1,.left_direction=-1,.right_direction=1,.timeout_ms=400};
     esp_err_t e=rover_servo_init(&cfg); if(e==ESP_OK) {e=rover_servo_verify();servo_ready=e==ESP_OK;} ESP_LOGI(TAG,"servo: %s",esp_err_to_name(e));
     e=rover_camera_init();camera_ready=e==ESP_OK;ESP_LOGI(TAG,"camera: %s",esp_err_to_name(e));
     e=audio_init();audio_ready=e==ESP_OK;ESP_LOGI(TAG,"audio: %s",esp_err_to_name(e));

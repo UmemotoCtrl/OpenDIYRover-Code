@@ -1,7 +1,6 @@
 #include "rover_camera.h"
 
 #include <stdlib.h>
-#include "driver/ledc.h"
 #include "esp_camera.h"
 #include "esp_log.h"
 #include "img_converters.h"
@@ -12,25 +11,10 @@ static bool camera_ready;
 esp_err_t rover_camera_init(void)
 {
     if (camera_ready) return ESP_OK;
-    /* esp32-camera 2.2.0 routes XCLK through LCD_CAM on S3; supply the
-       sensor clock independently throughout probe and capture instead. */
-    const ledc_timer_config_t timer = {
-        .speed_mode = LEDC_LOW_SPEED_MODE, .timer_num = LEDC_TIMER_0,
-        .duty_resolution = LEDC_TIMER_2_BIT, .freq_hz = 20000000,
-        .clk_cfg = LEDC_USE_APB_CLK,
-    };
-    esp_err_t err = ledc_timer_config(&timer);
-    if (err != ESP_OK) return err;
-    const ledc_channel_config_t clock = {
-        .gpio_num = 5, .speed_mode = LEDC_LOW_SPEED_MODE,
-        .channel = LEDC_CHANNEL_0, .timer_sel = LEDC_TIMER_0, .duty = 2,
-    };
-    err = ledc_channel_config(&clock);
-    if (err != ESP_OK) return err;
     /* DFR1154 DVP pins; RGB565 also works on GC2145 (no JPEG encoder). */
     const camera_config_t config = {
         .pin_pwdn = -1, .pin_reset = -1,
-        .pin_xclk = -1, .pin_sccb_sda = 8, .pin_sccb_scl = 9,
+        .pin_xclk = 5, .pin_sccb_sda = 8, .pin_sccb_scl = 9,
         .pin_d0 = 16, .pin_d1 = 18, .pin_d2 = 21, .pin_d3 = 17,
         .pin_d4 = 14, .pin_d5 = 7, .pin_d6 = 6, .pin_d7 = 4,
         .pin_vsync = 1, .pin_href = 2, .pin_pclk = 15,
@@ -40,7 +24,7 @@ esp_err_t rover_camera_init(void)
         .fb_count = 1, .fb_location = CAMERA_FB_IN_PSRAM,
         .grab_mode = CAMERA_GRAB_WHEN_EMPTY,
     };
-    err = esp_camera_init(&config);
+    esp_err_t err = esp_camera_init(&config);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "camera initialization failed: %s", esp_err_to_name(err));
         return err;

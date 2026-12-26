@@ -1,20 +1,37 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>Open DIY Rover</title>
 <style>
-*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{font-family:system-ui,sans-serif;background:#111820;color:#edf5f5;text-align:center;overflow:hidden}.dashboard{height:100vh;height:100dvh;display:grid;grid-template-columns:clamp(48px,10vw,80px) minmax(0,1fr) clamp(48px,10vw,80px);gap:clamp(2px,1vw,12px);padding:clamp(4px,1vh,10px)}.slider{min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;font-size:.9rem}.slider input{writing-mode:vertical-lr;direction:rtl;height:min(60%,300px);min-height:0;width:48px;touch-action:none}.center{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;gap:clamp(2px,.6vh,6px)}h1{font-size:clamp(.9rem,3vh,1.25rem);margin:0}#status{font-size:.85rem}.camera-wrap{min-height:0;min-width:0;flex:1;width:100%;display:flex;justify-content:center}img{background:#222;max-width:640px;width:100%;height:100%;object-fit:contain}.buttons{display:flex;justify-content:center;flex-wrap:wrap;gap:4px}button{font-size:clamp(.8rem,2.5vh,1rem);padding:clamp(.3rem,1vh,.7rem) clamp(.4rem,1vw,1rem);margin:0;touch-action:manipulation}small{display:block;color:#b7c6ca;font-size:clamp(.65rem,1.8vh,.8rem);line-height:1.2}
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{font-family:system-ui,sans-serif;background:#111820;color:#edf5f5;text-align:center;overflow:hidden}.dashboard{height:100vh;height:100dvh;display:grid;grid-template-columns:clamp(48px,10vw,80px) minmax(0,1fr) clamp(48px,10vw,80px);gap:clamp(2px,1vw,12px);padding:clamp(4px,1vh,10px)}.slider{min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;font-size:.9rem}.slider input{writing-mode:vertical-lr;direction:rtl;height:min(60%,300px);min-height:0;width:48px;touch-action:none}.center{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;gap:clamp(2px,.6vh,6px)}.camera-row{display:flex;flex:1;min-height:0;min-width:0;width:100%;gap:4px}#status{font-size:.85rem}.camera-wrap{min-height:0;min-width:0;flex:1;width:100%;display:flex;justify-content:center}img{background:#222;width:100%;height:100%;object-fit:contain}.buttons{display:flex;flex-direction:column;justify-content:center;gap:4px}button{font-size:clamp(.8rem,2.5vh,1rem);padding:clamp(.3rem,1vh,.7rem) clamp(.4rem,1vw,1rem);margin:0;touch-action:manipulation}small{display:block;color:#b7c6ca;font-size:clamp(.65rem,1.8vh,.8rem);line-height:1.2}
 </style></head><body>
 <main class="dashboard">
-<label class="slider">左<input id="left" type="range" min="-9999" max="9999" value="0" step="1"><output id="lv">0</output></label>
-<section class="center"><h1>Open DIY Rover</h1><div id="status">接続中</div><div class="camera-wrap"><img id="camera" alt="カメラ映像"></div>
-<div class="buttons"><button id="stop">停止</button><button id="listen">音声を聞く</button><button id="talk">押して話す</button></div><small id="audioStatus">スマートフォンのマイク使用には HTTPS または開発用の設定が必要です。</small></section>
-<label class="slider">右<input id="right" type="range" min="-9999" max="9999" value="0" step="1"><output id="rv">0</output></label>
+<label class="slider">左<input id="left" type="range" min="-6000" max="6000" value="0" step="1"><output id="lv">0</output></label>
+<section class="center"><div class="camera-row"><div class="camera-wrap"><img id="camera" alt="カメラ映像"></div>
+<div class="buttons"><button id="stop">停止</button><button id="fullscreen">全画面</button><button id="listen">音声を聞く</button><button id="talk">押して話す</button></div></div><div id="status">接続中</div><small id="audioStatus"></small></section>
+<label class="slider">右<input id="right" type="range" min="-6000" max="6000" value="0" step="1"><output id="rv">0</output></label>
 </main>
 <script>
 const L=document.querySelector('#left'),R=document.querySelector('#right'),status=document.querySelector('#status');let busy=false, active=true;
-function show(){document.querySelector('#lv').value=L.value;document.querySelector('#rv').value=R.value}function zero(el){el.value=0;show()}function stop(){zero(L);zero(R)}
-for(const e of [L,R]){e.addEventListener('input',show);for(const n of ['pointerup','pointercancel','lostpointercapture','change','blur'])e.addEventListener(n,()=>zero(e))}document.querySelector('#stop').onclick=stop;
+const pointers=new Map();
+function output(el){const v=Number(el.value);return Math.round(v*Math.abs(v)/6000)}
+function show(){document.querySelector('#lv').value=output(L);document.querySelector('#rv').value=output(R)}
+function zero(el){el.value=0;show()}
+function stop(){pointers.clear();zero(L);zero(R)}
+for(const el of [L,R]){
+  const update=e=>{const rect=el.getBoundingClientRect();const ratio=Math.max(0,Math.min(1,(rect.bottom-e.clientY)/rect.height));el.value=Math.round(+el.min+ratio*(el.max-el.min));show()};
+  el.addEventListener('pointerdown',e=>{if(pointers.has(el)||e.button!==0)return;e.preventDefault();pointers.set(el,e.pointerId);el.setPointerCapture(e.pointerId);update(e)});
+  el.addEventListener('pointermove',e=>{if(pointers.get(el)===e.pointerId)update(e)});
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,e=>{if(pointers.get(el)===e.pointerId){pointers.delete(el);zero(el)}});
+  el.addEventListener('input',show);
+  el.addEventListener('keyup',()=>{if(!pointers.has(el))zero(el)});
+  el.addEventListener('blur',()=>{if(!pointers.has(el))zero(el)});
+}
+document.querySelector('#stop').onclick=stop;
+const fullscreen=document.querySelector('#fullscreen');
+function fullscreenChanged(){fullscreen.textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'全画面を終了':'全画面'}
+fullscreen.addEventListener('click',async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){const exit=document.exitFullscreen||document.webkitExitFullscreen;if(exit)await exit.call(document)}else{const root=document.documentElement,enter=root.requestFullscreen||root.webkitRequestFullscreen;if(!enter)throw Error('fullscreen unavailable');await enter.call(root)}fullscreenChanged()}catch(e){status.textContent='全画面表示を利用できません'}});
+document.addEventListener('fullscreenchange',fullscreenChanged);document.addEventListener('webkitfullscreenchange',fullscreenChanged);
 document.addEventListener('visibilitychange',()=>{active=!document.hidden;if(!active){stop();navigator.sendBeacon('/api/stop','')}});window.addEventListener('pagehide',()=>navigator.sendBeacon('/api/stop',''));
-setInterval(async()=>{if(!active||busy)return;busy=true;try{const r=await fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({left:+L.value,right:+R.value}),cache:'no-store'});if(!r.ok)throw Error(await r.text());status.textContent='接続中';}catch(e){stop();status.textContent='通信エラー：停止待ち'}finally{busy=false}},100);
+setInterval(async()=>{if(!active||busy)return;busy=true;try{const r=await fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({left:output(L),right:output(R)}),cache:'no-store'});if(!r.ok)throw Error(await r.text());status.textContent='接続中';}catch(e){stop();status.textContent='通信エラー：停止待ち'}finally{busy=false}},100);
 const img=document.querySelector('#camera'),host=location.hostname;function frame(){if(active)img.src=`http://${host}:81/camera.jpg?t=${Date.now()}`;else setTimeout(frame,300)}img.onload=()=>setTimeout(frame,100);img.onerror=()=>setTimeout(frame,1000);frame();
 const audioStatus=document.querySelector('#audioStatus'),listen=document.querySelector('#listen'),talk=document.querySelector('#talk');let ctx=null,listening=false,talking=false,stream=null,source=null,processor=null,audioNext=0,sendBusy=false,pending=[],talkGeneration=0;
 async function context(){if(!ctx)ctx=new AudioContext();await ctx.resume();return ctx}

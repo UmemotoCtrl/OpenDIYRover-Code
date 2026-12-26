@@ -21,7 +21,7 @@ esp_err_t rover_camera_init(void)
         /* GC2145 capture was verified at 10 MHz on DFR1154 with IDF 6.0.3. */
         .xclk_freq_hz = 10000000, .ledc_timer = LEDC_TIMER_0,
         .ledc_channel = LEDC_CHANNEL_0,
-        .pixel_format = PIXFORMAT_RGB565, .frame_size = FRAMESIZE_240X240,
+        .pixel_format = PIXFORMAT_RGB565, .frame_size = FRAMESIZE_QVGA,
         .fb_count = 1, .fb_location = CAMERA_FB_IN_PSRAM,
         .grab_mode = CAMERA_GRAB_WHEN_EMPTY,
     };

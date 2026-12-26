@@ -1,4 +1,4 @@
-# STS3215 サーボ単体テスト
+# STS3215-C018 サーボ単体テスト
 
 ESP32-S3 の TX GPIO43、RX GPIO44 を Waveshare Bus Servo Adapter (A) へ接続する。アダプタの UART 接続はメーカー指定の TX–TX、RX–RX、GND 共通、ジャンパ A。サーボ電源・信号電圧を確認し、車輪を浮かせて行う。実機の ID、ボーレート、向きが初期値 左 2・右 1、1 Mbps、正方向と異なる場合は `main/main.c` を修正する。USB Serial/JTAG をコンソールに使い GPIO43/44 と衝突させない。
 
@@ -20,4 +20,4 @@ idf.py -C examples\servo_test -p COM3 flash monitor
 - `w`：左に指令し、停止指令を送らず 400 ms のウォッチドッグで停止することを目視確認。
 - `s`：停止指令。
 
-戻り値 OK は UART 送信の成功であり、動作・停止の確認ではない。バスの断線やサーボ側の故障時は停止命令が届かない。読み出しが失敗する場合は ID 重複、電源、配線、ジャンパ、ボーレートを点検する。ソース：[FEETECH 仕様書](https://evelta.com/content/datasheets/501-STS3215-C044.pdf)、[Waveshare 配線](https://docs.waveshare.com/Bus_Servo_Adapter_A/Product-Wiring-Example)、[STS レジスタとコマンド例](https://github.com/orcahand/orca_core/blob/main/orca_core/hardware/feetech/sms_sts.py)。
+戻り値 OK は UART 送信の成功であり、動作・停止の確認ではない。バスの断線やサーボ側の故障時は停止命令が届かない。読み出しが失敗する場合は ID 重複、電源、配線、ジャンパ、ボーレートを点検する。C018 の電源仕様は対応する仕様書で確認する。参考：[Waveshare 配線](https://docs.waveshare.com/Bus_Servo_Adapter_A/Product-Wiring-Example)、[STS レジスタとコマンド例](https://github.com/orcahand/orca_core/blob/main/orca_core/hardware/feetech/sms_sts.py)。

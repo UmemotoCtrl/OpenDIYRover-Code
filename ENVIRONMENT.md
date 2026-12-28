@@ -5,12 +5,28 @@
 - OS・シェル：Windows、PowerShell
 - 対象：DFRobot DFR1154（ESP32-S3）
 - シリアルポート：`COM3`（ポートの存在を確認。接続機器の識別は未実施）
-- ESP-IDF：v6.0.3、リポジトリ内の `esp-idf/`。カメラの取得は実機で確認済み。音声との同時動作は未確認。
+- ESP-IDF：v6.0.3、リポジトリ内の `esp-idf/`。実機での確認状況は [README](README.md) を参照。
 - Python：uv で作成した Python 3.11 の `.idf-venv/`。依存関係も uv で導入。
-- ESP-IDF のツール：`.espressif/`。上記のローカル環境は Git 管理対象外。
+- ESP-IDF のツール：`C:\rover-idf-tools`。リポジトリ内の SDK と仮想環境は Git 管理対象外。
 - 旧環境の ESP-IDF v5.5.3 で ESP32-S3 向け公式 `hello_world` のビルド、COM3 への書き込みと起動を確認済み。シリアルログに `Hello world!` とカウントダウンが表示され、再起動した。
 - チップは ESP32-S3 revision v0.2、内蔵 PSRAM 8 MB と認識。物理フラッシュは 16 MB と検出されたが、サンプルの設定は 2 MB のため 2 MB として動作する。本番設定では 16 MB を指定して確認する。
 - サンプル起動ログは GPIO43・44 をコンソール UART と表示する。サーボ通信用に使用する際はコンソール設定との競合を解消する。
+
+## 初回セットアップ
+
+Windows、PowerShell、Git、[uv](https://docs.astral.sh/uv/) を用意し、リポジトリのルートで次を実行する。SDK とツールの取得にはネットワーク接続と十分な空き容量が必要。
+
+```powershell
+git clone --branch v6.0.3 --depth 1 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git esp-idf
+uv venv --python 3.11 .idf-venv
+$env:IDF_TOOLS_PATH = 'C:\rover-idf-tools'
+New-Item -ItemType Directory -Force $env:IDF_TOOLS_PATH | Out-Null
+Invoke-WebRequest https://dl.espressif.com/dl/esp-idf/espidf.constraints.v6.0.txt -OutFile "$env:IDF_TOOLS_PATH\espidf.constraints.v6.0.txt"
+uv pip install --python .idf-venv/Scripts/python.exe --constraint "$env:IDF_TOOLS_PATH\espidf.constraints.v6.0.txt" --requirement esp-idf/tools/requirements/requirements.core.txt
+.\.idf-venv\Scripts\python.exe .\esp-idf\tools\idf_tools.py --idf-path (Join-Path (Get-Location) 'esp-idf') install --targets=esp32s3
+```
+
+`C:\rover-idf-tools` は Windows のパス長制限を避けるための短いパス。フォルダーを作成できない環境では、短く書き込み可能なパスに変更し、`idf-env.ps1` の `IDF_TOOLS_PATH` も同じ値にする。
 
 ## 環境の初期化
 

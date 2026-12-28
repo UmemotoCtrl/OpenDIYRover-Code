@@ -32,6 +32,8 @@ C018 の電源仕様は未確認のため、対応する仕様書と手元の個
 リポジトリのルートから環境を初期化し、統合ファームウェアをビルドする。
 
 ```powershell
+Copy-Item .env.example .env
+# .env を開き、ROVER_WIFI_PASSWORD に個別の英数字 8〜63 文字を設定する
 . .\idf-env.ps1
 idf.py -C firmware -B build\firmware build
 ```
@@ -42,7 +44,17 @@ idf.py -C firmware -B build\firmware build
 idf.py -C firmware -B build\firmware -p COM3 flash monitor
 ```
 
-初期設定ではスマートフォンを AP `OpenDIYRover`（開発用パスワード `rover-demo-2026`）に接続し、ブラウザで `http://192.168.4.1/` を開く。SSID とパスワードは `idf.py -C firmware menuconfig` の Rover Wi-Fi で変更できる。モニター終了は `Ctrl+]`。
+スマートフォンを AP `OpenDIYRover` に `.env` で設定したパスワードで接続し、ブラウザで `http://192.168.4.1/` を開く。SSID は `idf.py -C firmware menuconfig` の Rover Wi-Fi で変更できる。パスワードの変更後は再ビルド・書き込みが必要。`.env` は Git 管理外だが、パスワードはビルド生成物とファームウェアに含まれるため公開しない。AP 接続後の操作 API に追加認証はない。モニター終了は `Ctrl+]`。
+
+### Chrome でスマートフォンのマイクを使う
+
+HTTP ではマイクを利用できないため、対応する Chrome で次の開発用設定を行う。
+
+1. `chrome://flags/#unsafely-treat-insecure-origin-as-secure` を開く。
+2. `Insecure origins treated as secure` に `http://192.168.4.1` を入力し、`Enabled` にして Chrome を再起動する。
+3. 操作画面を開き、マイクの使用を許可する。
+
+これは指定した HTTP アドレスを安全なオリジンとして扱う設定で、通信を暗号化するものではない。使い終えたら設定を戻す。Chrome のバージョンや端末によって設定を利用できない場合がある。[Chromium の説明](https://www.chromium.org/Home/chromium-security/deprecating-powerful-features-on-insecure-origins/)
 
 ## リポジトリ構成
 
@@ -57,3 +69,7 @@ idf.py -C firmware -B build\firmware -p COM3 flash monitor
 - [ESP-IDF コマンドラインツール](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/tools/idf-py.html)
 - [Waveshare Bus Servo Adapter (A)](https://docs.waveshare.com/Bus_Servo_Adapter_A)
 - [MDN: getUserMedia と secure context](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+
+## ライセンス
+
+[MIT License](LICENSE)。依存ライブラリにはそれぞれのライセンスが適用される。

@@ -1,4 +1,5 @@
 /esp-idf/
+/.env
 /.espressif/
 /.idf-venv/
 **/build/

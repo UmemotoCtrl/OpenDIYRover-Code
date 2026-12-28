@@ -5,10 +5,11 @@
 #include "esp_wifi.h"
 #include "nvs_flash.h"
 #include "rover_wifi.h"
+#include "rover_wifi_config.h"
 
 esp_err_t rover_wifi_start(void)
 {
-    size_t n = strlen(CONFIG_ROVER_WIFI_PASSWORD);
+    size_t n = strlen(ROVER_WIFI_PASSWORD);
     if (n < 8 || n > 63 || strlen(CONFIG_ROVER_WIFI_SSID) == 0 || strlen(CONFIG_ROVER_WIFI_SSID) > 32) return ESP_ERR_INVALID_ARG;
     esp_err_t e = nvs_flash_init();
     if (e != ESP_OK) return e;
@@ -20,7 +21,7 @@ esp_err_t rover_wifi_start(void)
     wifi_config_t config = { .ap = { .channel = 1, .max_connection = 4, .authmode = WIFI_AUTH_WPA2_PSK } };
     memcpy(config.ap.ssid, CONFIG_ROVER_WIFI_SSID, strlen(CONFIG_ROVER_WIFI_SSID));
     config.ap.ssid_len = strlen(CONFIG_ROVER_WIFI_SSID);
-    memcpy(config.ap.password, CONFIG_ROVER_WIFI_PASSWORD, n);
+    memcpy(config.ap.password, ROVER_WIFI_PASSWORD, n);
     if ((e = esp_wifi_set_mode(WIFI_MODE_AP)) != ESP_OK) return e;
     if ((e = esp_wifi_set_config(WIFI_IF_AP, &config)) != ESP_OK) return e;
     if ((e = esp_wifi_start()) != ESP_OK) return e;

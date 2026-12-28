@@ -2,7 +2,4 @@ menu "Rover Wi-Fi"
 config ROVER_WIFI_SSID
     string "Access point SSID"
     default "OpenDIYRover"
-config ROVER_WIFI_PASSWORD
-    string "Access point password (8-63 characters)"
-    default "rover-demo-2026"
 endmenu

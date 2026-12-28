@@ -1,1 +1,22 @@
 idf_component_register(SRCS "rover_wifi.c" INCLUDE_DIRS "include" REQUIRES esp_wifi esp_event esp_netif nvs_flash)
+
+# Keep credentials out of sdkconfig and source control. Reconfigure when .env changes.
+get_filename_component(rover_env "${CMAKE_CURRENT_LIST_DIR}/../../.env" ABSOLUTE)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rover_env}")
+if(NOT EXISTS "${rover_env}")
+    message(FATAL_ERROR "Create .env from .env.example and set ROVER_WIFI_PASSWORD before building.")
+endif()
+file(STRINGS "${rover_env}" rover_password_lines REGEX "^ROVER_WIFI_PASSWORD=")
+list(LENGTH rover_password_lines rover_password_count)
+if(NOT rover_password_count EQUAL 1)
+    message(FATAL_ERROR ".env must contain exactly one ROVER_WIFI_PASSWORD entry.")
+endif()
+list(GET rover_password_lines 0 rover_password_line)
+string(REGEX REPLACE "^ROVER_WIFI_PASSWORD=" "" rover_password "${rover_password_line}")
+string(LENGTH "${rover_password}" rover_password_length)
+if(rover_password_length LESS 8 OR rover_password_length GREATER 63 OR NOT rover_password MATCHES "^[A-Za-z0-9]+$")
+    message(FATAL_ERROR "ROVER_WIFI_PASSWORD must contain 8-63 ASCII letters or digits, without quotes.")
+endif()
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/rover_wifi_config.h"
+    CONTENT "#pragma once\n#define ROVER_WIFI_PASSWORD \"${rover_password}\"\n")
+target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

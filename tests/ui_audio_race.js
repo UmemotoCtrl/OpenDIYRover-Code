@@ -26,7 +26,7 @@ class AudioContext {
 }
 const script = fs.readFileSync('firmware/main/index.html', 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
 vm.runInNewContext(script, {
-    document, AudioContext, location: { hostname: 'localhost' },
+    document, AudioContext, WebSocket: class { constructor() { this.readyState=0; } close() {} }, location: { hostname: 'localhost' },
     navigator: { mediaDevices: { getUserMedia: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) } },
     window: { addEventListener() {} }, setInterval() {}, setTimeout() {},
 });

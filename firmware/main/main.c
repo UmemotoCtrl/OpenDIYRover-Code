@@ -79,6 +79,19 @@ static esp_err_t audio_get(httpd_req_t *r) {
     if(e!=ESP_OK || !got) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"audio read failed");
     httpd_resp_set_type(r,"application/octet-stream"); return httpd_resp_send(r,(const char *)data,got);
 }
+/* This server is dedicated to the microphone. A disconnected reader ends the loop. */
+static esp_err_t audio_stream(httpd_req_t *r) {
+    if(!audio_ready) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"audio unavailable");
+    httpd_resp_set_hdr(r,"Access-Control-Allow-Origin","*");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    httpd_resp_set_type(r,"application/octet-stream");
+    uint8_t data[800];
+    for (;;) {
+        size_t got=0;
+        if(audio_read(data,sizeof data,&got,200)!=ESP_OK || !got) return ESP_FAIL;
+        if(httpd_resp_send_chunk(r,(const char *)data,got)!=ESP_OK) return ESP_FAIL;
+    }
+}
 /* 8 kHz, 16-bit mono: buffer up to 300 ms, or start after 250 ms for short utterances. */
 static void speaker_task(void *arg) {
     static uint8_t data[4800];
@@ -116,6 +129,26 @@ static esp_err_t audio_post(httpd_req_t *r) {
         return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"speaker buffer full");
     return httpd_resp_sendstr(r,"ok");
 }
+static esp_err_t audio_ws(httpd_req_t *r) {
+    if(r->method==HTTP_GET) {
+        if(!audio_ready) return ESP_FAIL;
+        int clients[5]; size_t count=5; int self=httpd_req_to_sockfd(r);
+        if(httpd_get_client_list(r->handle,&count,clients)!=ESP_OK) return ESP_FAIL;
+        for(size_t i=0;i<count;i++)
+            if(clients[i]!=self && httpd_ws_get_fd_info(r->handle,clients[i])==HTTPD_WS_CLIENT_WEBSOCKET) return ESP_FAIL;
+        return ESP_OK;
+    }
+    httpd_ws_frame_t frame={0};
+    esp_err_t err=httpd_ws_recv_frame(r,&frame,0);
+    if(err!=ESP_OK) return err;
+    if(frame.type!=HTTPD_WS_TYPE_BINARY || !frame.final || !frame.len || frame.len>1600 || (frame.len&1)) return ESP_FAIL;
+    uint8_t data[1600]; frame.payload=data;
+    err=httpd_ws_recv_frame(r,&frame,sizeof data);
+    if(err!=ESP_OK) return err;
+    if(!speaker_buffer || xStreamBufferSpacesAvailable(speaker_buffer)<frame.len ||
+       xStreamBufferSend(speaker_buffer,data,frame.len,0)!=frame.len) return ESP_FAIL;
+    return ESP_OK;
+}
 static void disconnect(void *arg, esp_event_base_t base, int32_t id, void *data) { if(id==WIFI_EVENT_AP_STADISCONNECTED) rover_servo_stop(); }
 static httpd_handle_t start_server(int port, int ctrl) { httpd_config_t cfg=HTTPD_DEFAULT_CONFIG(); cfg.server_port=port; cfg.ctrl_port=ctrl; cfg.stack_size=8192; cfg.max_uri_handlers=10; cfg.max_open_sockets=5; cfg.lru_purge_enable=true; httpd_handle_t s=NULL; if(httpd_start(&s,&cfg)!=ESP_OK) return NULL; return s; }
 static void add(httpd_handle_t s,const char *uri,httpd_method_t method,esp_err_t (*fn)(httpd_req_t*)) { httpd_uri_t u={.uri=uri,.method=method,.handler=fn}; ESP_ERROR_CHECK(httpd_register_uri_handler(s,&u)); }
@@ -147,7 +180,9 @@ void app_main(void) {
     if(!control || !camera || !audio || !speaker_server) { ESP_LOGE(TAG,"HTTP startup failed"); rover_servo_stop(); return; }
     add(control,"/",HTTP_GET,index_handler);add(control,"/api/drive",HTTP_POST,drive_handler);add(control,"/api/stop",HTTP_POST,stop_handler);add(control,"/api/status",HTTP_GET,status_handler);add(control,"/api/reconnect",HTTP_POST,reconnect_handler);add(control,"/api/ir",HTTP_GET,ir_get);add(control,"/api/ir",HTTP_POST,ir_post);
     if(camera_ready) ESP_ERROR_CHECK(rover_camera_register(camera));
-    add(audio,"/audio",HTTP_GET,audio_get);add(speaker_server,"/audio",HTTP_POST,audio_post);
+    add(audio,"/audio",HTTP_GET,audio_get);add(audio,"/stream",HTTP_GET,audio_stream);add(speaker_server,"/audio",HTTP_POST,audio_post);
+    httpd_uri_t ws={.uri="/stream",.method=HTTP_GET,.handler=audio_ws,.is_websocket=true};
+    ESP_ERROR_CHECK(httpd_register_uri_handler(speaker_server,&ws));
     ESP_LOGI(TAG,"UI: http://192.168.4.1/");
 }
 

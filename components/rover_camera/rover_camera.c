@@ -1,6 +1,7 @@
 #include "rover_camera.h"
 
 #include <stdlib.h>
+#include <stdio.h>
 #include "esp_camera.h"
 #include "esp_log.h"
 #include "img_converters.h"
@@ -59,9 +60,37 @@ static esp_err_t camera_get(httpd_req_t *req)
     return err;
 }
 
+/* One viewer occupies the camera HTTP task until it disconnects. Control and
+ * audio run on separate servers, and capture buffers are always returned. */
+static esp_err_t camera_stream(httpd_req_t *req)
+{
+    if (!camera_ready) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Camera unavailable");
+    httpd_resp_set_type(req, "multipart/x-mixed-replace; boundary=roverframe");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    for (;;) {
+        camera_fb_t *frame = esp_camera_fb_get();
+        if (!frame) return ESP_FAIL;
+        uint8_t *jpg = NULL;
+        size_t len = 0;
+        bool ok = frame2jpg(frame, 75, &jpg, &len);
+        esp_camera_fb_return(frame);
+        if (!ok || !jpg) { free(jpg); return ESP_FAIL; }
+        char header[100];
+        int n = snprintf(header, sizeof header, "--roverframe\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n", (unsigned)len);
+        esp_err_t err = httpd_resp_send_chunk(req, header, n);
+        if (err == ESP_OK) err = httpd_resp_send_chunk(req, (const char *)jpg, len);
+        if (err == ESP_OK) err = httpd_resp_send_chunk(req, "\r\n", 2);
+        free(jpg);
+        if (err != ESP_OK) return err;
+    }
+}
+
 esp_err_t rover_camera_register(httpd_handle_t server)
 {
     if (!server) return ESP_ERR_INVALID_ARG;
     const httpd_uri_t uri = { .uri = "/camera.jpg", .method = HTTP_GET, .handler = camera_get };
-    return httpd_register_uri_handler(server, &uri);
+    esp_err_t err = httpd_register_uri_handler(server, &uri);
+    if (err != ESP_OK) return err;
+    const httpd_uri_t stream = { .uri = "/stream", .method = HTTP_GET, .handler = camera_stream };
+    return httpd_register_uri_handler(server, &stream);
 }

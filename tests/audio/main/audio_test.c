@@ -7,16 +7,16 @@
 #include "freertos/task.h"
 #include "rover_audio.h"
 
-/* A fixed 100 ms chunk. Its 1600 samples contain exactly 100 cycles at 1 kHz. */
-#define N 1600
+/* A fixed 100 ms chunk. Its 800 samples contain exactly 100 cycles at 1 kHz. */
+#define N 800
 #define CHUNKS 10
 #define TONE_HZ 1000
 #define TONE_AMPLITUDE 2000
 #define PI 3.14159265358979323846
 static int16_t recorded[N];
 static int16_t tone[N];
-static int16_t cos_lut[16];
-static int16_t sin_lut[16];
+static int16_t cos_lut[8];
+static int16_t sin_lut[8];
 static TaskHandle_t main_task;
 static volatile esp_err_t speaker_result;
 static volatile size_t speaker_total;
@@ -72,8 +72,8 @@ static esp_err_t measure(measurement_t *m)
             uint32_t abs_v = (uint32_t)abs(v);
             if (abs_v > m->peak) m->peak = abs_v;
             squares += (double)v * v;
-            re += (double)v * cos_lut[i % 16] / 32767.0;
-            im += (double)v * sin_lut[i % 16] / 32767.0;
+            re += (double)v * cos_lut[i % 8] / 32767.0;
+            im += (double)v * sin_lut[i % 8] / 32767.0;
         }
         m->samples += N;
     }
@@ -85,11 +85,11 @@ static esp_err_t measure(measurement_t *m)
 void app_main(void)
 {
     main_task = xTaskGetCurrentTaskHandle();
-    for (int i = 0; i < 16; ++i) {
-        sin_lut[i] = (int16_t)(32767 * sin(2 * PI * i / 16));
-        cos_lut[i] = (int16_t)(32767 * cos(2 * PI * i / 16));
+    for (int i = 0; i < 8; ++i) {
+        sin_lut[i] = (int16_t)(32767 * sin(2 * PI * i / 8));
+        cos_lut[i] = (int16_t)(32767 * cos(2 * PI * i / 8));
     }
-    for (int i = 0; i < N; ++i) tone[i] = (int16_t)((int32_t)sin_lut[i % 16] * TONE_AMPLITUDE / 32767);
+    for (int i = 0; i < N; ++i) tone[i] = (int16_t)((int32_t)sin_lut[i % 8] * TONE_AMPLITUDE / 32767);
     esp_err_t err = audio_init();
     printf("AUDIO init=%s\n", esp_err_to_name(err));
     if (err != ESP_OK) return;

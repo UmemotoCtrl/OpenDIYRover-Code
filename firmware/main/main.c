@@ -75,16 +75,16 @@ static esp_err_t ir_post(httpd_req_t *r) {
 static esp_err_t audio_get(httpd_req_t *r) {
     httpd_resp_set_hdr(r,"Access-Control-Allow-Origin","*"); httpd_resp_set_hdr(r,"Cache-Control","no-store");
     if(!audio_ready) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"audio unavailable");
-    uint8_t data[1600]; size_t got=0; esp_err_t e=audio_read(data,sizeof data,&got,200);
+    uint8_t data[800]; size_t got=0; esp_err_t e=audio_read(data,sizeof data,&got,200);
     if(e!=ESP_OK || !got) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"audio read failed");
     httpd_resp_set_type(r,"application/octet-stream"); return httpd_resp_send(r,(const char *)data,got);
 }
-/* 16 kHz, 16-bit mono: start after 150 ms, or after 120 ms for a short utterance. */
+/* 8 kHz, 16-bit mono: buffer up to 300 ms, or start after 250 ms for short utterances. */
 static void speaker_task(void *arg) {
-    uint8_t data[4800];
+    static uint8_t data[4800];
     for (;;) {
-        size_t n=xStreamBufferReceive(speaker_buffer,data,1600,portMAX_DELAY);
-        TickType_t start=xTaskGetTickCount(), wait=pdMS_TO_TICKS(120);
+        size_t n=xStreamBufferReceive(speaker_buffer,data,800,portMAX_DELAY);
+        TickType_t start=xTaskGetTickCount(), wait=pdMS_TO_TICKS(250);
         while(n<sizeof data) {
             TickType_t elapsed=xTaskGetTickCount()-start;
             if(elapsed>=wait) break;
@@ -95,21 +95,21 @@ static void speaker_task(void *arg) {
         do {
             size_t offset=0;
             while(offset<n) {
-                size_t chunk=n-offset>1600?1600:n-offset, written=0;
+                size_t chunk=n-offset>800?800:n-offset, written=0;
                 esp_err_t e=audio_write(data+offset,chunk,&written,250);
                 if(e!=ESP_OK || written!=chunk) { ESP_LOGW(TAG,"speaker write failed: %s",esp_err_to_name(e)); break; }
                 offset+=written;
             }
             /* On underrun return to prebuffering; short final chunks are already played. */
-            n=xStreamBufferReceive(speaker_buffer,data,1600,pdMS_TO_TICKS(75));
+            n=xStreamBufferReceive(speaker_buffer,data,800,pdMS_TO_TICKS(75));
         } while(n);
     }
 }
 static esp_err_t audio_post(httpd_req_t *r) {
     httpd_resp_set_hdr(r,"Access-Control-Allow-Origin","*");
     if(!audio_ready) return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"audio unavailable");
-    if(r->content_len<=0 || r->content_len>3200 || (r->content_len&1)) return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid audio size");
-    uint8_t data[3200]; int n=0; while(n<r->content_len){int got=httpd_req_recv(r,(char*)data+n,r->content_len-n);if(got<=0)return ESP_FAIL;n+=got;}
+    if(r->content_len<=0 || r->content_len>1600 || (r->content_len&1)) return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid audio size");
+    uint8_t data[1600]; int n=0; while(n<r->content_len){int got=httpd_req_recv(r,(char*)data+n,r->content_len-n);if(got<=0)return ESP_FAIL;n+=got;}
     /* One HTTP server task is the sole producer. Reject whole packets on overflow. */
     if(!speaker_buffer || xStreamBufferSpacesAvailable(speaker_buffer)<(size_t)n ||
        xStreamBufferSend(speaker_buffer,data,n,0)!=(size_t)n)
@@ -136,7 +136,7 @@ void app_main(void) {
     e=rover_camera_init();camera_ready=e==ESP_OK;ESP_LOGI(TAG,"camera: %s",esp_err_to_name(e));
     e=audio_init();audio_ready=e==ESP_OK;ESP_LOGI(TAG,"audio: %s",esp_err_to_name(e));
     if(audio_ready) {
-        speaker_buffer=xStreamBufferCreate(16000,1);
+        speaker_buffer=xStreamBufferCreate(8000,1);
         if(!speaker_buffer || xTaskCreate(speaker_task,"speaker",8192,NULL,5,NULL)!=pdPASS) {
             if(speaker_buffer) { vStreamBufferDelete(speaker_buffer); speaker_buffer=NULL; }
             audio_ready=false; ESP_LOGE(TAG,"speaker buffer initialization failed");

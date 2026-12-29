@@ -15,11 +15,11 @@ function element(id) {
 const posts = [], gets = [], scheduled = [];
 let processor, gainNode;
 class AudioContext {
-    constructor() { this.sampleRate = 16000; this.currentTime = 10; this.destination = {}; }
+    constructor() { this.sampleRate = 8000; this.currentTime = 10; this.destination = {}; }
     resume() { return Promise.resolve(); }
     createGain() { return gainNode = { gain: { value: 1 }, connect() {} }; }
     createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
-    createScriptProcessor() { return processor = { connect() {}, disconnect() {} }; }
+    createScriptProcessor(size) { assert.equal(size, 1024, 'microphone callbacks should arrive frequently'); return processor = { connect() {}, disconnect() {} }; }
     createBuffer(channels, length, rate) {
         return { duration: length / rate, getChannelData: () => new Float32Array(length) };
     }
@@ -41,7 +41,7 @@ vm.runInNewContext(script, {
     },
 });
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const input = value => processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(800).fill(value) } });
+const input = value => processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(400).fill(value) } });
 const sample = post => new DataView(post.options.body).getInt16(0, true);
 async function run() {
     element('#talk').onclick();
@@ -49,7 +49,7 @@ async function run() {
     for (const value of [0.1, 0.2, 0.3, 0.4]) input(value);
     await tick();
     assert.equal(posts.length, 1, 'only one audio POST may be in flight');
-    assert.equal(posts[0].options.body.byteLength, 1600, 'audio is split into 50 ms packets');
+    assert.equal(posts[0].options.body.byteLength, 800, 'audio is split into 50 ms packets');
     posts[0].resolve({ ok: true });
     await tick();
     assert.equal(posts.length, 2, 'queued audio is sent without another microphone callback');
@@ -66,15 +66,15 @@ async function run() {
     assert.equal(gainNode.gain.value, 4, 'receive volume can be increased');
     element('#volume').onclick();
     assert.equal(gainNode.gain.value, 1, 'receive volume can be restored');
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
         assert.equal(gets.length, i + 1);
-        gets[i].resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(1600) });
+        gets[i].resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(800) });
         await tick();
-        if (i < 2) assert.equal(scheduled.length, 0, 'playback waits for buffered audio');
+        if (i < 5) assert.equal(scheduled.length, 0, 'playback waits for buffered audio');
     }
-    assert.equal(scheduled.length, 3);
+    assert.equal(scheduled.length, 6);
     assert.ok(scheduled[0] > 10, 'playback is scheduled in the future');
-    assert.ok(Math.abs(scheduled[2] - scheduled[0] - 0.1) < 1e-8, 'buffered packets play consecutively');
+    assert.ok(Math.abs(scheduled[5] - scheduled[0] - 0.25) < 1e-8, 'buffered packets play consecutively');
     element('#listen').onclick();
     console.log('Audio packets are queued, cancelled, and buffered for playback.');
 }

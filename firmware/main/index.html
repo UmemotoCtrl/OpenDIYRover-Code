@@ -2,20 +2,40 @@
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>Open DIY Rover</title>
 <style>
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{font-family:system-ui,sans-serif;background:#111820;color:#edf5f5;text-align:center;overflow:hidden}.dashboard{height:100vh;height:100dvh;display:grid;grid-template-columns:clamp(48px,10vw,80px) minmax(0,1fr) clamp(48px,10vw,80px);gap:clamp(2px,1vw,12px);padding:clamp(4px,1vh,10px)}.slider{min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;font-size:.9rem}.slider input{writing-mode:vertical-lr;direction:rtl;height:min(60%,300px);min-height:0;width:48px;touch-action:none}.center{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;gap:clamp(2px,.6vh,6px)}.camera-row{display:flex;flex:1;min-height:0;min-width:0;width:100%;gap:4px}#status{font-size:.85rem}.camera-wrap{min-height:0;min-width:0;flex:1;width:100%;display:flex;justify-content:center}img{background:#222;width:100%;height:100%;object-fit:contain}.buttons{display:flex;flex:0 0 clamp(85px,20vw,120px);min-width:0;flex-direction:column;justify-content:center;gap:4px}.buttons #status,.buttons #audioStatus{max-width:100%;overflow-wrap:anywhere}button{font-size:clamp(.8rem,2.5vh,1rem);padding:clamp(.3rem,1vh,.7rem) clamp(.4rem,1vw,1rem);margin:0;touch-action:manipulation}small{display:block;color:#b7c6ca;font-size:clamp(.65rem,1.8vh,.8rem);line-height:1.2}
+
+.pad-section{display:none}
+@media (orientation:portrait){
+  .dashboard{display:flex;flex-direction:column;gap:8px;padding:8px;overflow:auto}
+  .dashboard>.slider{display:none}
+  .center{flex:1;min-height:0}
+  .camera-row{flex-direction:column;gap:8px}
+  .camera-wrap{flex:1;min-height:100px}
+  .buttons{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .buttons button{min-height:38px;padding:4px;font-size:clamp(.68rem,3vw,.85rem)}
+  .buttons #status,.buttons #audioStatus{font-size:.7rem;align-self:center}
+  .pad-section{display:flex;flex:0 0 auto;flex-direction:column;align-items:center;gap:4px}
+  .pad-heading{font-size:.8rem;color:#b7c6ca}
+  .pad{position:relative;width:min(48vw,24vh,190px);height:min(48vw,24vh,190px);min-width:120px;min-height:120px;border:2px solid #52727c;border-radius:50%;background:radial-gradient(circle,#263e47 0 25%,#1b2c34 26% 100%);touch-action:none;user-select:none}
+  .pad:before,.pad:after{content:"";position:absolute;background:#52727c;opacity:.5;pointer-events:none}
+  .pad:before{width:1px;height:100%;left:50%}.pad:after{height:1px;width:100%;top:50%;left:0}
+  .pad-knob{position:absolute;z-index:1;width:30%;height:30%;left:35%;top:35%;border-radius:50%;background:#83d9d4;border:3px solid #d6ffff;box-shadow:0 2px 12px #0008;pointer-events:none}
+  .pad-values{font-size:.75rem;color:#b7c6ca}
+}
 </style></head><body>
 <main class="dashboard">
 <label class="slider">左<input id="left" type="range" min="-6000" max="6000" value="0" step="1"><output id="lv">0</output></label>
 <section class="center"><div class="camera-row"><div class="camera-wrap"><img id="camera" alt="カメラ映像"></div>
 <div class="buttons"><button id="reconnect">モータ再接続</button><button id="fullscreen">全画面</button><button id="ir">赤外線ライト</button><button id="listen">音声を聞く</button><button id="volume" aria-label="受信音量を変更">受信音量 2倍</button><button id="talk" aria-pressed="false">話す</button><button id="speakerTest">スピーカーテスト</button><div id="status">接続中</div><small id="audioStatus"></small></div></div></section>
 <label class="slider">右<input id="right" type="range" min="-6000" max="6000" value="0" step="1"><output id="rv">0</output></label>
+<section class="pad-section" aria-label="走行操作"><div class="pad-heading">スライドして走行・指を離すと停止</div><div id="pad" class="pad" role="application" aria-label="走行スライドパッド"><div id="padKnob" class="pad-knob"></div></div><div class="pad-values">左 <span id="padLeft">0</span>　右 <span id="padRight">0</span></div></section>
 </main>
 <script>
 const L=document.querySelector('#left'),R=document.querySelector('#right'),status=document.querySelector('#status');let busy=false, active=true;
-const pointers=new Map();
+const pointers=new Map();const pad=document.querySelector('#pad'),padKnob=document.querySelector('#padKnob');let padPointer=null;
 function output(el){const v=Number(el.value);return Math.round(v*Math.abs(v)/6000)}
-function show(){document.querySelector('#lv').value=output(L);document.querySelector('#rv').value=output(R)}
+function show(){document.querySelector('#lv').value=output(L);document.querySelector('#rv').value=output(R);document.querySelector('#padLeft').textContent=output(L);document.querySelector('#padRight').textContent=output(R)}
 function zero(el){el.value=0;show()}
-function stop(){pointers.clear();zero(L);zero(R)}
+function stop(){pointers.clear();padPointer=null;padKnob.style.transform='';zero(L);zero(R)}
 for(const el of [L,R]){
   const update=e=>{const rect=el.getBoundingClientRect();const ratio=Math.max(0,Math.min(1,(rect.bottom-e.clientY)/rect.height));el.value=Math.round(+el.min+ratio*(el.max-el.min));show()};
   el.addEventListener('pointerdown',e=>{if(pointers.has(el)||e.button!==0)return;e.preventDefault();pointers.set(el,e.pointerId);el.setPointerCapture(e.pointerId);update(e)});
@@ -25,6 +45,11 @@ for(const el of [L,R]){
   el.addEventListener('keyup',()=>{if(!pointers.has(el))zero(el)});
   el.addEventListener('blur',()=>{if(!pointers.has(el))zero(el)});
 }
+function updatePad(e){const rect=pad.getBoundingClientRect(),radius=Math.min(rect.width,rect.height)/2;let x=(e.clientX-(rect.left+rect.width/2))/radius,y=((rect.top+rect.height/2)-e.clientY)/radius;const distance=Math.hypot(x,y);if(distance>1){x/=distance;y/=distance}padKnob.style.transform=`translate(${x*100/0.3*0.35}%,${-y*100/0.3*0.35}%)`;if(Math.hypot(x,y)<.08)x=y=0;const scale=Math.max(1,Math.abs(y+x),Math.abs(y-x));L.value=Math.round(6000*(y+x)/scale);R.value=Math.round(6000*(y-x)/scale);show()}
+pad.addEventListener('pointerdown',e=>{if(padPointer!==null||e.button!==0||L.disabled||R.disabled)return;e.preventDefault();padPointer=e.pointerId;pad.setPointerCapture(e.pointerId);updatePad(e)});
+pad.addEventListener('pointermove',e=>{if(padPointer===e.pointerId)updatePad(e)});
+for(const name of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(name,e=>{if(padPointer===e.pointerId)stop()});
+window.addEventListener('resize',stop);
 const reconnect=document.querySelector('#reconnect');
 reconnect.onclick=async()=>{if(reconnect.disabled)return;stop();reconnect.disabled=true;L.disabled=R.disabled=true;status.textContent='モータ再接続中';try{const r=await fetch('/api/reconnect',{method:'POST',cache:'no-store'});if(!r.ok)throw Error('reconnect failed');status.textContent='モータ再接続完了'}catch(e){status.textContent='モータ再接続に失敗しました'}finally{L.disabled=R.disabled=false;reconnect.disabled=false}};
 const ir=document.querySelector('#ir');
